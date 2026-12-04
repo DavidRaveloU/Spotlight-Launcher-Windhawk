@@ -2,7 +2,7 @@
 // @id              spotlight-launcher
 // @name            Spotlight Launcher
 // @description     Application launcher. Alt+Space opens a floating search bar that finds your programs instantly.
-// @version         1.3.0
+// @version         1.3.1
 // @author          David Ravelo
 // @github          https://github.com/DavidRaveloU
 // @include         windhawk.exe
@@ -17921,7 +17921,10 @@ static std::wstring ClipboardFirstFile() {
 
 static void CaptureClipboard() {
     if (!g_cfg.clipboardHistory) return;
-    if (ClipboardOptedOut()) return;
+    if (ClipboardOptedOut()) {
+        Wh_Log(L"clipboard: copy skipped, the source app asked to keep it out of history");
+        return;
+    }
     // A file arrives as CF_HDROP plus a text fallback with just its name: keep the path.
     std::wstring files = ClipboardFirstFile();
     if (!files.empty()) {
@@ -17933,7 +17936,13 @@ static void CaptureClipboard() {
         AddClipEntry(std::move(text), false, 0, 0);
         return;
     }
-    CaptureClipboardImage();
+    if (text.size() > kMaxClipChars) {
+        Wh_Log(L"clipboard: text skipped, %u characters is over the limit of %u",
+               (unsigned)text.size(), (unsigned)kMaxClipChars);
+    }
+    if (!CaptureClipboardImage() && text.empty()) {
+        Wh_Log(L"clipboard: nothing saved, no text, file or image could be read");
+    }
 }
 
 // Removes the selected clipboard entry (Ctrl+Shift+R while "clip:" is active).
