@@ -17409,9 +17409,20 @@ static int BandNextWord(int pos) {
     return pos;
 }
 
+// The app that just copied often still holds the clipboard when WM_CLIPBOARDUPDATE arrives, so a
+// single OpenClipboard loses the copy. Retries for ~100 ms before giving up.
+// shortcut: blocks the UI thread up to ~100 ms; move capture to a worker if it is ever felt.
+static bool OpenClipboardRetry() {
+    for (int attempt = 0; attempt < 10; ++attempt) {
+        if (OpenClipboard(g_hwnd)) return true;
+        Sleep(10);
+    }
+    return false;
+}
+
 static std::wstring ClipboardText() {
     std::wstring r;
-    if (!OpenClipboard(g_hwnd)) return r;
+    if (!OpenClipboardRetry()) return r;
     HANDLE h = GetClipboardData(CF_UNICODETEXT);
     if (h) {
         const wchar_t* p = (const wchar_t*)GlobalLock(h);
@@ -17459,22 +17470,16 @@ static bool ClipboardOptedOut() {
         return true;
     }
     if (!kHistory || !IsClipboardFormatAvailable(kHistory)) return false;
-    for (int attempt = 0; attempt < 5; ++attempt) {
-        if (!OpenClipboard(g_hwnd)) {
-            Sleep(10);
-            continue;
+    if (!OpenClipboardRetry()) return true;  // could not check it: do not store the copy
+    bool optedOut = true;  // unreadable: fail safe
+    if (HANDLE h = GetClipboardData(kHistory)) {
+        if (const DWORD* v = (const DWORD*)GlobalLock(h)) {
+            optedOut = *v == 0;
+            GlobalUnlock(h);
         }
-        bool optedOut = true;  // unreadable: fail safe
-        if (HANDLE h = GetClipboardData(kHistory)) {
-            if (const DWORD* v = (const DWORD*)GlobalLock(h)) {
-                optedOut = *v == 0;
-                GlobalUnlock(h);
-            }
-        }
-        CloseClipboard();
-        return optedOut;
     }
-    return true;  // could not check it: do not store the copy
+    CloseClipboard();
+    return optedOut;
 }
 
 // Deletes every saved entry and its image, used by "Clear Clipboard History" and when the feature is
@@ -17862,7 +17867,7 @@ static void AddClipEntry(std::wstring payload, bool image, int w, int h) {
 static bool CaptureClipboardImage() {
     std::vector<uint32_t> px;
     int w = 0, h = 0;
-    if (!OpenClipboard(g_hwnd)) return false;
+    if (!OpenClipboardRetry()) return false;
     HANDLE dib = GetClipboardData(CF_DIBV5);
     if (!dib) dib = GetClipboardData(CF_DIB);
     if (dib) {
@@ -17899,7 +17904,7 @@ static bool CaptureClipboardImage() {
 // from CF_HDROP is: Enter pastes it into an address bar, a chat or a terminal.
 static std::wstring ClipboardFirstFile() {
     std::wstring r;
-    if (!OpenClipboard(g_hwnd)) return r;
+    if (!OpenClipboardRetry()) return r;
     if (HDROP drop = (HDROP)GetClipboardData(CF_HDROP)) {
         const UINT len = DragQueryFileW(drop, 0, nullptr, 0);
         if (len > 0 && len < kMaxClipChars) {
