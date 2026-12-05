@@ -82,6 +82,8 @@ switch the engine back to **Built-in scan**.
 - Copies that an app marks as private are skipped on purpose. Password managers set that flag, and
   Windows' own clipboard history skips them the same way.
 - Very large text copies (over about 8,000 characters) are ignored.
+- If a copy from one app never shows up, copy again and check Windhawk's log for the mod. It says
+  why the copy was skipped, for example because the app marked it as private.
 
 ### Pasting went to the wrong place
 

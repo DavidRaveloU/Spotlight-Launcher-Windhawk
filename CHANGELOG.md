@@ -8,6 +8,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 > Releases are listed **newest first**. Sections are only ever added: a new version gets a
 > new entry on top and the previous ones are kept exactly as they were.
 
+## [1.3.1] - 2026-12-05
+
+Text copies make it into `clip:` the same way screenshots already did.
+
+### Fixed
+
+- **Clipboard history catches text copies from Chrome, Notepad and Office.** Windows posts
+  `WM_CLIPBOARDUPDATE` several times per real copy, and the source app often still holds the
+  clipboard for the first few milliseconds. The old capture opened the clipboard once per format
+  (opt-out marker, file, text, image) and gave up on the first failure, so a copy that lost the
+  race left nothing in `clip:`. A screenshot writes once and releases, which is why only pictures
+  came through. The capture now opens the clipboard a single time per copy and reads every format
+  in that one window, deduplicates the repeat notifications with `GetClipboardSequenceNumber`, and
+  when the clipboard is busy reschedules the open with a Windows timer instead of sleeping — the
+  message pump keeps running, which is exactly what the OLE handoff Chrome and Office use needs.
+- **Diagnosable skips.** When a copy cannot be stored, the Windhawk log now names the reason:
+  the source app marked it as private, the text was over the 8,000-character limit, or the
+  clipboard stayed busy past the retry budget. Previously the copy was dropped in silence.
+
+### Credits
+
+- Thanks to **@NightFlowerGMD** for reporting the bug in #18 and for the follow-up in #19 that
+  pinned the race condition to `OpenClipboard` itself and confirmed the fix.
+
 ## [1.3.0] - 2026-11-21
 
 Your language, and the key you already use to open everything.
