@@ -10,22 +10,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.3.1] - 2026-12-05
 
-Text copies make it into `clip:` the same way screenshots already did.
+Text copies make it into `clip:` the same way screenshots already did, Glass gets a liquid
+finish, and clipboard storage holds up on portable Windhawk.
+
+### Changed
+
+- **Glass effect gets a liquid finish.** The Glass background now layers a soft white veil,
+  a top-to-bottom sheen and a touch of grain over the DWM blur, so the card looks like a
+  real frosted panel with light catching the upper edge instead of a plain blurred colour.
+  The tuning started from the Liquid Search mod (shared by its author with permission) and
+  was raised so the effect reads on dark wallpapers.
 
 ### Fixed
 
 - **Clipboard history catches text copies from Chrome, Notepad and Office.** Windows posts
   `WM_CLIPBOARDUPDATE` several times per real copy, and the source app often still holds the
-  clipboard for the first few milliseconds. The old capture opened the clipboard once per format
-  (opt-out marker, file, text, image) and gave up on the first failure, so a copy that lost the
-  race left nothing in `clip:`. A screenshot writes once and releases, which is why only pictures
-  came through. The capture now opens the clipboard a single time per copy and reads every format
-  in that one window, deduplicates the repeat notifications with `GetClipboardSequenceNumber`, and
-  when the clipboard is busy reschedules the open with a Windows timer instead of sleeping — the
-  message pump keeps running, which is exactly what the OLE handoff Chrome and Office use needs.
-- **Diagnosable skips.** When a copy cannot be stored, the Windhawk log now names the reason:
-  the source app marked it as private, the text was over the 8,000-character limit, or the
-  clipboard stayed busy past the retry budget. Previously the copy was dropped in silence.
+  clipboard for the first few milliseconds. The old capture opened the clipboard once per
+  format (opt-out marker, file, text, image) and gave up on the first failure, so a copy
+  that lost the race left nothing in `clip:`. A screenshot writes once and releases, which is
+  why only pictures came through. The capture now opens the clipboard a single time per copy
+  and reads every format in that one window, deduplicates the repeat notifications with
+  `GetClipboardSequenceNumber`, and when the clipboard is busy reschedules the open with a
+  Windows timer instead of sleeping — the message pump keeps running, which is exactly what
+  the OLE handoff Chrome and Office use needs.
+- **Diagnosable skips.** When a copy cannot be stored, the Windhawk log now names the
+  reason: the source app marked it as private, the text was over the 8,000-character limit,
+  or the clipboard stayed busy past the retry budget. Previously the copy was dropped in
+  silence.
+- **Private-copy marker checked while the clipboard is open.** Password managers set a format
+  on the clipboard that asks monitors not to store the copy. The capture used to check that
+  marker only before opening the clipboard, so another app that replaced the clipboard between
+  the check and the open could slip through. The check now also runs inside the open window,
+  where it is authoritative.
+- **Clipboard text bounded by its block size.** The text used to be read with `wcslen` on the
+  clipboard buffer, which assumes the source app ends the string with a NUL and copies the
+  whole payload into our heap while the clipboard is still held. The capture now bounds the
+  read by the actual clipboard block size, skips text over the 8,000-character limit without
+  copying it, and still falls back to the image path.
+- **Custom entries, learned picks and calculator history survive portable Windhawk.** These
+  were stored as line-break-joined strings. A regular (registry) install preserves line
+  breaks, but a portable (INI) install turns them into spaces on 1.7.3 or drops them on newer
+  versions, so after a restart only the first record of each store loaded. The record
+  separator is now an ASCII control character that INI line handling never touches; readers
+  accept both the old and the new form so existing data still loads, and writes are capped so
+  a large store always reads back.
+
 
 ### Credits
 
