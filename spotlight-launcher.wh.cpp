@@ -9959,10 +9959,10 @@ struct EffectParams {
 static EffectParams GetEffectParams() {
     switch (g_cfg.effect) {
         case BgEffect::Mica:    return {70.0, 95, 1.35f, 0.2f, 0.00f, false, 1.0f, 0.00f};
-        // Glass: subtle white veil + mild grain + top sheen give the look of a physical
-        // frosted panel with light catching the upper edge. Values tuned from the Liquid
-        // Search mod (shared by its author with permission).
-        case BgEffect::Glass:   return {9.0, 150, 0.45f, 0.12f, 0.08f, false, 2.2f, 0.11f};
+        // Glass: white veil + grain + top sheen give the look of a physical frosted panel
+        // with light catching the upper edge. Values raised from the original tuning after
+        // testing on dark wallpapers, where a subtle sheen is nearly invisible.
+        case BgEffect::Glass:   return {9.0, 150, 0.45f, 0.15f, 0.11f, false, 2.2f, 0.20f};
         case BgEffect::Frosted: return {42.0, 100, 0.90f, 0.7f, 0.10f, false, 1.0f, 0.04f};
         case BgEffect::Aurora:  return {30.0, 135, 0.85f, 0.32f, 0.00f, true, 1.2f, 0.00f};
         default:                return {30.0, 125, 1.00f, 0.4f, 0.00f, false, 1.0f, 0.00f};
