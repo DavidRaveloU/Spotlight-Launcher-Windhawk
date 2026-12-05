@@ -1782,6 +1782,7 @@ static ID2D1SolidColorBrush* g_brush = nullptr;
 static ID2D1SolidColorBrush* g_matchBrush = nullptr;
 static ID2D1StrokeStyle* g_roundStroke = nullptr;
 static ID2D1LinearGradientBrush* g_gradBrush = nullptr;  // subtle sheen at the top of the cards
+static ID2D1LinearGradientBrush* g_sheenBrush = nullptr; // white top-to-bottom sheen (Glass/Frosted)
 static ID2D1BitmapBrush* g_thumbBrush = nullptr;  // reused for image previews (device-dependent)
 static ID2D1LinearGradientBrush* g_glow1 = nullptr;      // Aurora effect gradient (accent 1)
 static ID2D1LinearGradientBrush* g_glow2 = nullptr;      // Aurora effect gradient (accent 2)
@@ -2922,6 +2923,7 @@ static D2D1_COLOR_F Mix(const D2D1_COLOR_F& a, const D2D1_COLOR_F& b, float t, f
 // Builds the whole palette from the chosen color (background + accents).
 static void LoadPalette() {
     SafeRelease(g_gradBrush);  // the gradients depend on the current palette
+    SafeRelease(g_sheenBrush); // neutral white, but tied to the render target's lifetime
     SafeRelease(g_glow1);
     SafeRelease(g_glow2);
     const int nColors = (int)(sizeof(kColors) / sizeof(kColors[0]));
@@ -9932,7 +9934,8 @@ static void ReleaseBackdrop() {
 }
 
 // Recipe for each effect: blur (DIP), saturation (%), tint and grain multiplier,
-// white veil, Aurora gradient and border sheen strength.
+// white veil, Aurora gradient, border sheen strength and a top-to-bottom white sheen
+// (used by Glass to get the "liquid glass" look with light falling on the surface).
 struct EffectParams {
     double sigmaDip;
     int satPct;
@@ -9941,15 +9944,19 @@ struct EffectParams {
     float veil;
     bool glow;
     float rim;
+    float topSheen;
 };
 
 static EffectParams GetEffectParams() {
     switch (g_cfg.effect) {
-        case BgEffect::Mica:    return {70.0, 95, 1.35f, 0.2f, 0.00f, false, 1.0f};
-        case BgEffect::Glass:   return {9.0, 150, 0.45f, 0.0f, 0.00f, false, 2.2f};
-        case BgEffect::Frosted: return {42.0, 100, 0.90f, 0.7f, 0.10f, false, 1.0f};
-        case BgEffect::Aurora:  return {30.0, 135, 0.85f, 0.32f, 0.00f, true, 1.2f};
-        default:                return {30.0, 125, 1.00f, 0.4f, 0.00f, false, 1.0f};
+        case BgEffect::Mica:    return {70.0, 95, 1.35f, 0.2f, 0.00f, false, 1.0f, 0.00f};
+        // Glass: subtle white veil + mild grain + top sheen give the look of a physical
+        // frosted panel with light catching the upper edge. Values tuned from the Liquid
+        // Search mod (shared by its author with permission).
+        case BgEffect::Glass:   return {9.0, 150, 0.45f, 0.12f, 0.08f, false, 2.2f, 0.11f};
+        case BgEffect::Frosted: return {42.0, 100, 0.90f, 0.7f, 0.10f, false, 1.0f, 0.04f};
+        case BgEffect::Aurora:  return {30.0, 135, 0.85f, 0.32f, 0.00f, true, 1.2f, 0.00f};
+        default:                return {30.0, 125, 1.00f, 0.4f, 0.00f, false, 1.0f, 0.00f};
     }
 }
 
@@ -10243,6 +10250,7 @@ static void ReleaseTarget() {
     SafeRelease(g_brush);
     SafeRelease(g_matchBrush);
     SafeRelease(g_gradBrush);
+    SafeRelease(g_sheenBrush);
     SafeRelease(g_thumbBrush);
     SafeRelease(g_glow1);
     SafeRelease(g_glow2);
@@ -11706,6 +11714,12 @@ static void EnsureGradient() {
     if (!g_pal.light) MakeFadeBrush(g_pal.text, 0.095f, D2D1::Point2F(0, 1), g_gradBrush);
 }
 
+// White top-to-bottom sheen, used by Glass (and lightly by Frosted) to suggest light
+// falling on a physical glass surface. Opacity at draw time is `ep.topSheen * alpha`.
+static void EnsureSheenBrush() {
+    MakeFadeBrush(D2D1::ColorF(1.f, 1.f, 1.f), 1.f, D2D1::Point2F(0, 1), g_sheenBrush);
+}
+
 // Aurora effect: one accent gradient from each corner, fading towards the opposite one.
 static void EnsureGlow() {
     MakeFadeBrush(g_pal.accent, g_pal.light ? 0.34f : 0.40f, D2D1::Point2F(1, 1), g_glow1);
@@ -11897,6 +11911,17 @@ static void DrawCard(float x, float y, float w, float h, float alpha, bool plain
         D2D1_COLOR_F c = g_pal.bg;
         if (solid) c.a = 1.f;
         FillRR(x, y, x + w, y + h, kRadius * s, c, alpha);
+    }
+
+    if (ep.topSheen > 0.f) {
+        EnsureSheenBrush();
+        if (g_sheenBrush) {
+            // Goes most of the way down the card so the fade is gentle, not a hard band.
+            g_sheenBrush->SetStartPoint(D2D1::Point2F(x, y));
+            g_sheenBrush->SetEndPoint(D2D1::Point2F(x, y + std::max(1.f, h * 0.9f)));
+            g_sheenBrush->SetOpacity(std::min(1.f, alpha * ep.topSheen));
+            g_rt->FillRoundedRectangle(&card, g_sheenBrush);
+        }
     }
 
     EnsureGradient();
