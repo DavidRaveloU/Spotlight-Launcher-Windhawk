@@ -17773,9 +17773,6 @@ static size_t DibBitsOffset(const BITMAPINFOHEADER* bih) {
 }
 
 // Converts a clipboard DIB (CF_DIB or CF_DIBV5) to top-down 32bpp BGRA, scaled down to the storage
-// limit in the same blit. The alpha channel is forced opaque: Windows leaves it at 0 for screenshots
-// and browser copies, which would otherwise be saved as a fully transparent image.
-// Converts a clipboard DIB (CF_DIB or CF_DIBV5) to top-down 32bpp BGRA, scaled down to the storage
 // limit in the same blit. `avail` is the size of the clipboard block: the header's dimensions are
 // checked against it, because another app can publish a header that claims more than it sent. The
 // alpha channel is forced opaque: Windows leaves it at 0 for screenshots and browser copies, which
@@ -17914,6 +17911,7 @@ struct ClipCapture {
     std::vector<uint32_t> pixels;  // Image, decoded via DibToPixels
     int width = 0;
     int height = 0;
+    size_t droppedTextLen = 0;     // set when CF_UNICODETEXT was present but over kMaxClipChars
 };
 
 // Reads the current clipboard in priority order: file, text, image. The clipboard must already
@@ -17933,10 +17931,19 @@ static void ReadCurrentClipboard(ClipCapture& out) {
     }
     if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) {
         if (const wchar_t* p = (const wchar_t*)GlobalLock(h)) {
-            out.kind = ClipCapture::Text;
-            out.text = p;
+            // Bounded by the clipboard block size so we never rely on the source app ending the
+            // string with a NUL, and so a huge copy is not duplicated into our heap while the
+            // clipboard is still held. An oversized copy is flagged for logging (see TryCapture)
+            // and the image path is tried as a fallback.
+            const size_t len = wcsnlen(p, GlobalSize(h) / sizeof(wchar_t));
+            if (len > 0 && len <= kMaxClipChars) {
+                out.kind = ClipCapture::Text;
+                out.text.assign(p, len);
+                GlobalUnlock(h);
+                return;
+            }
+            if (len > kMaxClipChars) out.droppedTextLen = len;
             GlobalUnlock(h);
-            return;
         }
     }
     HANDLE dib = GetClipboardData(CF_DIBV5);
@@ -18014,16 +18021,15 @@ static void TryCapture() {
         Wh_Log(L"clipboard: copy skipped, the source app asked to keep it out of history");
         return;
     }
+    if (cap.droppedTextLen > 0) {
+        Wh_Log(L"clipboard: text skipped, %u characters is over the limit of %u",
+               (unsigned)cap.droppedTextLen, (unsigned)kMaxClipChars);
+    }
     switch (cap.kind) {
         case ClipCapture::File:
             AddClipEntry(std::move(cap.text), false, 0, 0);
             return;
         case ClipCapture::Text:
-            if (cap.text.size() > kMaxClipChars) {
-                Wh_Log(L"clipboard: text skipped, %u characters is over the limit of %u",
-                       (unsigned)cap.text.size(), (unsigned)kMaxClipChars);
-                return;
-            }
             if (TrimBlanks(cap.text).empty()) return;
             AddClipEntry(std::move(cap.text), false, 0, 0);
             return;
@@ -18031,7 +18037,10 @@ static void TryCapture() {
             FinalizeClipImageEntry(cap);
             return;
         case ClipCapture::None:
-            Wh_Log(L"clipboard: nothing saved, no text, file or image could be read");
+            // If the text was oversized, droppedTextLen already logged it; don't double-log.
+            if (cap.droppedTextLen == 0) {
+                Wh_Log(L"clipboard: nothing saved, no text, file or image could be read");
+            }
             return;
     }
 }
