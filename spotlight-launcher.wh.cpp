@@ -228,6 +228,7 @@ Copyright (c) 2026-present David Ravelo.
       - duckduckgo: DuckDuckGo
       - youtube: YouTube
       - wikipedia: Wikipedia
+      - kagi: Kagi
   - FileSearchEngine: builtin
     $name: File search engine
     $description: How file searching works, for both the "find:" prefix and the deep search inside Files. Built-in scan walks your Home folder (and the extra folders, or the folder you are browsing) as you type, with no index and no extra software. Everything (voidtools) asks the Everything index instead, which is much faster and covers every drive and folder it has indexed, and understands Everything's own search syntax (wildcards, quotes, excluded words). Everything must be installed and running; when it is not, the built-in scan is used automatically and the footer says so.
@@ -1462,7 +1463,7 @@ enum class ReindexMode { Auto, Always, Interval };
 enum class ListMode { Compact, Expanded };
 enum class DetailsKey { CtrlI, CtrlK, CtrlSpace, F4 };
 enum class OpenMonitor { Cursor, Foreground, Primary };
-enum class WebEngine { Google, Bing, DuckDuckGo, YouTube, Wikipedia };
+enum class WebEngine { Google, Bing, DuckDuckGo, YouTube, Wikipedia, Kagi };
 enum class BgEffect { Acrylic, Mica, Glass, Frosted, Aurora, Solid };
 // What stays centered while the details panel is open: the bar together with the panel (the bar
 // slides left), or the bar on its own (the panel opens to its right).
@@ -2515,6 +2516,7 @@ static void LoadSettings() {
                       : (we == L"duckduckgo") ? WebEngine::DuckDuckGo
                       : (we == L"youtube")    ? WebEngine::YouTube
                       : (we == L"wikipedia")  ? WebEngine::Wikipedia
+                      : (we == L"kagi")       ? WebEngine::Kagi
                                               : WebEngine::Google;
     }
 
@@ -3299,6 +3301,7 @@ static const ActivatorDef kActivators[] = {
     {L"d:", L"DuckDuckGo", LauncherMode::Web, (int)WebEngine::DuckDuckGo},
     {L"y:", L"YouTube", LauncherMode::Web, (int)WebEngine::YouTube},
     {L"w:", L"Wikipedia", LauncherMode::Web, (int)WebEngine::Wikipedia},
+    {L"k:", L"Kagi", LauncherMode::Web, (int)WebEngine::Kagi},
 };
 static const int kActivatorCount = (int)(sizeof(kActivators) / sizeof(kActivators[0]));
 static int g_activator = -1;  // index into kActivators, or -1 when no mode is active
@@ -6221,6 +6224,7 @@ static const wchar_t* WebEngineName(WebEngine e) {
         case WebEngine::DuckDuckGo: return L"DuckDuckGo";
         case WebEngine::YouTube: return L"YouTube";
         case WebEngine::Wikipedia: return L"Wikipedia";
+        case WebEngine::Kagi: return L"Kagi";
         default: return L"Google";
     }
 }
@@ -6232,6 +6236,7 @@ static D2D1_COLOR_F WebEngineColor(WebEngine e) {
         case WebEngine::DuckDuckGo: return D2D1::ColorF(0.87f, 0.35f, 0.20f);  // #DE5833
         case WebEngine::YouTube: return D2D1::ColorF(0.90f, 0.13f, 0.09f);     // #E62117
         case WebEngine::Wikipedia: return D2D1::ColorF(0.33f, 0.33f, 0.33f);   // #545454
+        case WebEngine::Kagi: return D2D1::ColorF(1.0f, 0.7f, 0.1f);           // #FFB319
         default: return D2D1::ColorF(0.26f, 0.52f, 0.96f);                     // #4285F4 (Google)
     }
 }
@@ -6266,6 +6271,7 @@ static std::wstring WebSearchUrl(WebEngine e, const std::wstring& query) {
         case WebEngine::DuckDuckGo: return L"https://duckduckgo.com/?q=" + q;
         case WebEngine::YouTube: return L"https://www.youtube.com/results?search_query=" + q;
         case WebEngine::Wikipedia: return L"https://en.wikipedia.org/w/index.php?search=" + q;
+        case WebEngine::Kagi: return L"https://kagi.com/search?q=" + q;
         default: return L"https://www.google.com/search?q=" + q;
     }
 }
